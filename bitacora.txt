@@ -1,0 +1,259 @@
+================================================================================
+BITACORA DE SESION
+================================================================================
+Proyecto      : FinLogix DevSecOps AWS (ABPro - TI3062, Unidad 4)
+Organizacion  : FinLogix Austral SpA
+Repositorio   : https://github.com/Dr4wp05/finlogix-devsecops-aws
+Fecha         : 2026-12-11
+Rol del autor : Ingeniero DevSecOps / Especialista en Ciberseguridad
+Marcos        : NIST SP 800-53 Rev. 5 / Ley N. 21.663 / Gobierno TI
+Alcance       : Fase 1 - Base funcional local con contenedores Docker
+================================================================================
+
+
+1. CONTEXTO DE NEGOCIO RECIBIDO
+--------------------------------------------------------------------------------
+- Empresa de logistica y factoring de transporte de carga terrestre (zona
+  centro-sur de Chile).
+- Sistema actual deficiente:
+    * Servidor unico administrado manualmente.
+    * Sin alta disponibilidad ni infraestructura como codigo (IaC).
+    * Despliegues directos a produccion.
+    * Credenciales embebidas en el codigo fuente.
+- Incidentes recientes:
+    (1) Filtracion de llaves en un commit -> acceso no autorizado a
+        liquidaciones de terceros.
+    (2) Caida de 6 horas en horario punta por ausencia de redundancia.
+- Arquitectura objetivo: plataforma en AWS con VPC Multi-AZ, ALB publico,
+  contenedores Docker endurecidos, secretos en SSM/Secrets Manager, S3 cifrado,
+  CloudTrail habilitado y pipeline GitHub Actions con Security Gates
+  Shift-Left (Gitleaks, Checkov/cfn-lint, Trivy).
+
+
+2. OBJETIVO DE LA SESION
+--------------------------------------------------------------------------------
+Construir la Fase 1 del repositorio: estructura inicial portable, segura y
+auditable, compuesta por:
+  - Backend "LogixPay-API" (FastAPI + Uvicorn).
+  - Frontend "LogixPortal" (HTML5/CSS/JS + Nginx no-root).
+  - Orquestacion local con Docker Compose.
+  - Plantilla de variables de entorno sin secretos.
+  - Documentacion (README) y reglas de versionado.
+Regla absoluta aplicada en todo el trabajo: CERO credenciales, tokens o llaves
+reales en cualquier archivo del repositorio.
+
+
+3. TRABAJO REALIZADO
+--------------------------------------------------------------------------------
+
+3.1 Analisis previo
+    - Revision del estado del repositorio: unico archivo existente relevante
+      era .gitignore (mas un archivo token_github.txt ya ignorado).
+    - Identificacion de los dos incidentes historicos y trazabilidad de cada
+      decision tecnica hacia un control de seguridad concreto.
+
+3.2 Backend "LogixPay-API" (backend/)
+    Artefactos definidos (modulo separado por responsabilidades):
+      - backend/app/__init__.py
+          Metadatos del paquete y version del servicio.
+      - backend/app/config.py
+          Carga y validacion estricta de variables de entorno.
+          Falla de forma explicita al arrancar si falta un valor critico;
+          NO existen valores por defecto inseguros quemados.
+          Reglas implementadas:
+            * JWT_SECRET obligatorio, longitud minima 32 caracteres.
+            * APP_ADMIN_PASS obligatorio, longitud minima 12 caracteres.
+            * APP_ADMIN_USER obligatorio.
+            * JWT_EXPIRES_MINUTES acotado entre 1 y 1440.
+            * CORS_ALLOW_ORIGINS rechaza el comodin "*".
+      - backend/app/security.py
+          Verificacion de credenciales en tiempo constante con
+          hmac.compare_digest (mitigacion de ataques de temporizacion).
+          Emision/validacion de JWT HS256 con claims: sub, iss, iat, nbf,
+          exp y jti; exige exp/iat/nbf/sub/iss al validar.
+      - backend/app/models.py
+          Modelos Pydantic de request/response (Health, Login, Liquidacion,
+          GuiaDespacho, LiquidacionesResponse).
+      - backend/app/data.py
+          Datos de demostracion FICTICIOS de liquidaciones y guias de
+          despacho electronicas (RUT, folios y montos inventados).
+      - backend/app/main.py
+          Aplicacion FastAPI con:
+            * GET  /health                 -> {"status":"ok","service":"...}
+            * POST /api/v1/auth/login      -> JWT HS256
+            * GET  /api/v1/liquidaciones   -> protegido por Bearer JWT
+          Middleware que agrega cabeceras defensivas:
+            X-Content-Type-Options, X-Frame-Options, Referrer-Policy y
+            Cache-Control: no-store.
+          Autenticacion Bearer via HTTPBearer con respuestas 401 y cabecera
+          WWW-Authenticate.
+      - backend/requirements.txt
+          Dependencias fijadas por version exacta (supply chain).
+      - backend/Dockerfile
+          Base python:3.12-slim.
+          Usuario/grupo no-root (appuser / appgroup, UID/GID 10001).
+          Sin cache de pip; HEALTHCHECK contra /health; Uvicorn con
+          --no-server-header para no exponer la version del servidor.
+      - backend/.dockerignore
+          Excluye .env, tests, caches y archivos de desarrollo.
+
+3.3 Frontend "LogixPortal" (frontend/)
+      - frontend/index.html
+          Interfaz HTML5 semantica (login, health check y liquidaciones).
+      - frontend/styles.css
+          Estilos propios sin frameworks (compatible con CSP estricta).
+      - frontend/app.js
+          JavaScript vanilla. Decisiones de seguridad:
+            * JWT almacenado UNICAMENTE en memoria (no localStorage ni
+              sessionStorage).
+            * Todo contenido dinamico se inserta con textContent, nunca
+              con innerHTML (mitigacion de XSS).
+            * Expiración de sesion en cliente alineada con el token.
+      - frontend/nginx.conf
+          Nginx escuchando en puerto 8080 (no privilegiado).
+          server_tokens off; rutas temporales en /tmp; resolver DNS embebido.
+          Cabeceras de seguridad: CSP estricta, X-Content-Type-Options,
+          X-Frame-Options, Referrer-Policy.
+          Proxy de /api/* y /health hacia el backend (mismo origen), lo que
+          replica el ruteo futuro del ALB y evita CORS.
+      - frontend/Dockerfile
+          Base nginx:1.27-alpine, usuario no-root (UID 10001), EXPOSE 8080 y
+          HEALTHCHECK.
+      - frontend/.dockerignore
+          Excluye .env y artefactos de desarrollo.
+
+3.4 Soporte local
+      - docker-compose.yml
+          Servicios backend (8000:8000) y frontend (8080:8080).
+          Variables exigidas desde .env sin valores por defecto.
+          Endurecimiento: read_only, tmpfs /tmp, cap_drop: ALL,
+          no-new-privileges y gating por healthcheck del backend.
+      - .env.example
+          Plantilla con placeholders VACIOS para JWT_SECRET, APP_ADMIN_USER y
+          APP_ADMIN_PASS, mas JWT_EXPIRES_MINUTES y CORS_ALLOW_ORIGINS.
+          Incluye instruccion para generar el secreto con openssl.
+      - README.md
+          Contexto de negocio, arquitectura local y objetivo AWS, endpoints,
+          comandos de prueba, tabla de controles NIST/Ley 21.663 y hoja de
+          ruta para infra/ y .github/workflows/.
+
+3.5 Endurecimiento del versionado (.gitignore)
+    Se amplio .gitignore incorporando:
+      - Artefactos Python (.pytest_cache, .mypy_cache, .ruff_cache, .coverage,
+        htmlcov, dist, build, *.egg-info).
+      - node_modules/.
+      - Material sensible: *.pem, *.key, *.p12, *.pfx, secrets.*, *.tfvars,
+        *.tfstate*, .aws/, credentials.
+      - Infraestructura auxiliar: .terraform/, crash.log.
+      - Reportes locales de security gates: gitleaks-report.json,
+        trivy-*.json, trivy-*.sarif, results.sarif.
+      - Editores/SO: .DS_Store, .idea/, .vscode/, *.swp.
+    Este cambio fue aplicado y confirmado por el usuario con el commit:
+      2628ceb  "chore: ampliar .gitignore con artefactos y material sensible"
+
+
+4. MAPEO DE CONTROLES DE SEGURIDAD (FASE 1)
+--------------------------------------------------------------------------------
+  IA-5  Gestion de autenticadores      -> Credenciales solo por entorno;
+                                          minimos de longitud; JWT HS256.
+  AC-3 / AC-6 Control de acceso /      -> /api/v1/liquidaciones exige JWT;
+              minimo privilegio            usuario no-root; cap_drop ALL.
+  SC-8 / SC-13 Proteccion de la        -> Comparacion en tiempo constante;
+              informacion                 claims completos; TLS en ALB (Fase 2).
+  SC-7  Control de frontera            -> Nginx/ALB como unico punto de entrada;
+                                          backend no expuesto publicamente.
+  SI-7 / CM-6 Integridad / config      -> read_only, no-new-privileges,
+              segura                       versiones fijadas, sin secretos.
+  AU-2 / AU-12 Auditoria               -> Logs a stdout/stderr; CloudTrail
+                                          previsto (Fase 2).
+  SA-11 Pruebas de seguridad           -> Gates Gitleaks/Checkov/Trivy
+                                          previstos (Fase 3).
+  Ley 21.663 Deber de cuidado          -> Cero secretos versionados, minimo
+                                          privilegio y controles preventivos.
+
+
+5. VERIFICACIONES EJECUTADAS
+--------------------------------------------------------------------------------
+  - Comando: git check-ignore -v .env .venv/pyvenv.cfg
+    Resultado: OK. Confirmado que .env esta ignorado por la regla de la linea 4
+    y .venv/ por la regla de la linea 3 de .gitignore.
+
+  - Comando: git status --short
+    Resultado: la salida del terminal llego contaminada con secuencias de
+    escape (ruido de la terminal), por lo que no fue posible interpretar el
+    estado real del arbol de trabajo desde esta sesion. Se recomienda
+    re-ejecutar con `git status --short | cat` para confirmar el estado.
+
+
+6. INCIDENCIAS Y OBSERVACIONES
+--------------------------------------------------------------------------------
+  - El usuario confirmo unicamente el commit del .gitignore (2628ceb). No se
+    confirmo explicitamente que los artefactos de la Fase 1 (backend/,
+    frontend/, docker-compose.yml, .env.example, README.md) hayan sido
+    aplicados al repositorio. Antes de levantar el entorno conviene verificar
+    su presencia y, de faltar, aplicarlos.
+  - La salida de `git status --short` resulto ilegible; revalidar.
+  - Recomendacion derivada del incidente (1): rotar todas las credenciales que
+    hayan estado expuestas historicamente en el repositorio, aun cuando el
+    repositorio sea academico, como buena practica de higiene de secretos.
+
+
+7. ESTADO ACTUAL
+--------------------------------------------------------------------------------
+  - Fase 1 (diseno y artefactos): DEFINIDA en su totalidad; aplicacion en el
+    repositorio pendiente de confirmacion por parte del usuario.
+  - .gitignore endurecido: APLICADO y COMMITEADO (2628ceb).
+  - Infraestructura AWS (infra/)     : PENDIENTE (Fase 2).
+  - Pipeline DevSecOps              : PENDIENTE (Fase 3).
+  - Documentacion (README.md)       : DEFINIDA; su disponibilidad depende de la
+                                       aplicacion de los artefactos de Fase 1.
+
+
+8. PROXIMOS PASOS SUGERIDOS
+--------------------------------------------------------------------------------
+  Fase 1 - Cierre:
+    a) Confirmar/crear los archivos de backend/, frontend/, docker-compose.yml,
+       .env.example y README.md.
+    b) Copiar .env.example a .env y completar APP_ADMIN_USER, APP_ADMIN_PASS
+       (>=12 caracteres) y JWT_SECRET (>=32; `openssl rand -base64 48`).
+    c) Ejecutar `docker compose up --build` y validar:
+         - GET  http://localhost:8000/health                  -> 200
+         - GET  http://localhost:8000/api/v1/liquidaciones    -> 401
+         - POST /api/v1/auth/login -> token JWT
+         - GET  /api/v1/liquidaciones con Bearer              -> 200
+         - GET  http://localhost:8080/health                  -> 200 (proxy)
+    d) Verificar que .env permanezca fuera del indice de git.
+
+  Fase 2 - Infraestructura AWS (infra/):
+    - VPC 10.20.0.0/16 en us-east-1a y us-east-1b; subredes publicas (ALB) y
+      privadas (computo); Security Groups encadenados.
+    - ALB publico enrutando / -> frontend y /api/* -> backend; al menos una
+      instancia por AZ.
+    - IAM Instance Profile/Roles de minimo privilegio.
+    - Secretos en SSM Parameter Store (SecureString) o Secrets Manager.
+    - Bucket S3 cifrado, versionado y sin acceso publico; AWS CloudTrail.
+    - Despliegue exclusivamente via CloudFormation (sin cambios manuales).
+
+  Fase 3 - Pipeline DevSecOps (.github/workflows/):
+    - Gitleaks con bloqueo ante secretos detectados (incluido historico).
+    - Checkov / cfn-lint sobre plantillas de infraestructura.
+    - Trivy fallando ante vulnerabilidades CRITICAL en imagenes y
+      dependencias.
+    - Complementos: pruebas unitarias del backend y firma de imagenes antes de
+      publicar en ECR.
+
+
+9. COMANDOS DE REFERENCIA
+--------------------------------------------------------------------------------
+  cp .env.example .env
+  openssl rand -base64 48
+  docker compose up --build
+  curl -s http://localhost:8000/health
+  curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8000/api/v1/liquidaciones
+  git check-ignore -v .env
+  git status --short | cat
+
+
+================================================================================
+Fin de la bitacora.
+================================================================================
