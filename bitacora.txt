@@ -254,6 +254,53 @@ reales en cualquier archivo del repositorio.
   git status --short | cat
 
 
+10. SESIÓN 2 (2026-12-11) – APLICACIÓN EFECTIVA DE LA FASE 1
+--------------------------------------------------------------------------------
+10.1 Trabajo realizado
+    - Se crearon en disco todos los artefactos definidos en la sección 3
+      (backend/, frontend/, docker-compose.yml, .env.example y README.md),
+      respetando las reglas de seguridad acordadas:
+        * Sin secretos quemados; variables exigidas por entorno.
+        * Usuario y grupo no-root (UID/GID 10001) en ambos contenedores.
+        * Nginx en 8080 con proxy de /api/* y /health hacia backend:8000.
+        * JWT solo en memoria en el navegador y render con textContent.
+    - Cambios confirmados por el usuario en el commit:
+        cbf627f  "feat: crear estructura base de Fase 1 con backend, frontend y compose"
+
+10.2 Verificaciones ejecutadas
+    - `cp .env.example .env && openssl rand -base64 48`
+        Se generó un secreto aleatorio para JWT_SECRET y se copió la
+        plantilla .env. El VALOR del secreto no se transcribe en esta
+        bitacora por higiene de secretos.
+    - `docker compose up --build`
+        Resultado: FALLA en la interpolación de variables, con los errores:
+          required variable APP_ADMIN_PASS is missing a value: APP_ADMIN_PASS es obligatorio
+          required variable APP_ADMIN_USER is missing a value: APP_ADMIN_USER es obligatorio
+          required variable JWT_SECRET     is missing a value: JWT_SECRET es obligatorio
+        Causa: .env.example usa placeholders VACIOS y el comando anterior no
+        los completó. El comportamiento fail-fast de docker-compose.yml y de
+        backend/app/config.py se está cumpliendo como fue diseñado: sin
+        credenciales en el entorno el stack no levanta.
+
+10.3 Estado actual (actualiza la sección 7)
+    - Artefactos de Fase 1: APLICADOS y COMMITEADOS (cbf627f).
+    - .gitignore endurecido: aplicado previamente (2628ceb).
+    - Entorno local (docker compose): PENDIENTE de completar .env y reintentar.
+
+10.4 Próximos pasos inmediatos
+    - Completar manualmente en .env:
+        JWT_SECRET=<pegar salida de: openssl rand -base64 48>  (>=32 caracteres)
+        APP_ADMIN_USER=<usuario administrador>
+        APP_ADMIN_PASS=<contraseña de al menos 12 caracteres>
+    - Confirmar que .env sigue fuera del índice de Git:
+        git check-ignore -v .env
+    - Levantar el stack y validar:
+        docker compose up --build
+        curl -s http://localhost:8000/health
+        curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8000/api/v1/liquidaciones
+        curl -s http://localhost:8080/health
+
+
 ================================================================================
 Fin de la bitacora.
 ================================================================================
