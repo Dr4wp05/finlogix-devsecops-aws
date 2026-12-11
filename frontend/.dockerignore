@@ -1,0 +1,16 @@
+# Secretos y configuración local
+.env
+.env.*
+*.pem
+*.key
+secrets.*
+
+# Dependencias y artefactos
+node_modules/
+*.log
+*.swp
+
+# Control de versiones y documentación
+.git/
+.gitignore
+README.md

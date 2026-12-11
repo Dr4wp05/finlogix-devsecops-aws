@@ -1,0 +1,45 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    image: finlogix/logixpay-api:local
+    restart: unless-stopped
+    environment:
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET es obligatorio}"
+      APP_ADMIN_USER: "${APP_ADMIN_USER:?APP_ADMIN_USER es obligatorio}"
+      APP_ADMIN_PASS: "${APP_ADMIN_PASS:?APP_ADMIN_PASS es obligatorio}"
+      JWT_EXPIRES_MINUTES: "${JWT_EXPIRES_MINUTES:-60}"
+      CORS_ALLOW_ORIGINS: "${CORS_ALLOW_ORIGINS:-}"
+    ports:
+      - "8000:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+    image: finlogix/logixportal:local
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      backend:
+        condition: service_healthy

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>LogixPortal - FinLogix Austral</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <h1>LogixPortal</h1>
+    <p class="tagline">Portal de liquidaciones &middot; FinLogix Austral SpA</p>
+  </header>
+
+  <main>
+    <section class="card" aria-labelledby="login-title">
+      <h2 id="login-title">Acceso</h2>
+      <form id="login-form" novalidate>
+        <label for="username">Usuario</label>
+        <input id="username" name="username" type="text" required
+               maxlength="128" autocomplete="username">
+
+        <label for="password">Contraseña</label>
+        <input id="password" name="password" type="password" required
+               maxlength="256" autocomplete="current-password">
+
+        <button type="submit">Iniciar sesión</button>
+      </form>
+      <p id="session-info" class="muted" role="status" aria-live="polite"></p>
+      <button id="logout" type="button" class="secondary" hidden>
+        Cerrar sesión
+      </button>
+    </section>
+
+    <section class="card" aria-labelledby="health-title">
+      <h2 id="health-title">Estado del servicio</h2>
+      <button id="health-check" type="button" class="secondary">Verificar</button>
+      <p id="health-status" class="muted" role="status" aria-live="polite">
+        Sin verificar.
+      </p>
+    </section>
+
+    <section class="card" aria-labelledby="liq-title">
+      <h2 id="liq-title">Liquidaciones</h2>
+      <button id="load-liqu" type="button" class="secondary">Cargar</button>
+      <p id="liq-status" class="muted" role="status" aria-live="polite"></p>
+      <ul id="liq-list" class="liq-list"></ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Uso interno. Toda actividad queda registrada.</p>
+  </footer>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

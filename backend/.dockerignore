@@ -1,0 +1,23 @@
+# Secretos y configuración local
+.env
+.env.*
+*.pem
+*.key
+secrets.*
+
+# Pruebas y cachés
+tests/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+__pycache__/
+*.pyc
+
+# Entornos virtuales y control de versiones
+.venv/
+venv/
+.git/
+.gitignore
+
+# Documentación de desarrollo
+*.md
