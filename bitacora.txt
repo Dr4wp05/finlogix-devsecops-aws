@@ -216,7 +216,7 @@ reales en cualquier archivo del repositorio.
        .env.example y README.md.
     b) Copiar .env.example a .env y completar APP_ADMIN_USER, APP_ADMIN_PASS
        (>=12 caracteres) y JWT_SECRET (>=32; `openssl rand -base64 48`).
-    c) Ejecutar `docker compose up --build` y validar:
+    c) Ejecutar `sudo docker compose up --build` y validar:
          - GET  http://localhost:8000/health                  -> 200
          - GET  http://localhost:8000/api/v1/liquidaciones    -> 401
          - POST /api/v1/auth/login -> token JWT
@@ -247,7 +247,7 @@ reales en cualquier archivo del repositorio.
 --------------------------------------------------------------------------------
   cp .env.example .env
   openssl rand -base64 48
-  docker compose up --build
+  sudo docker compose up --build
   curl -s http://localhost:8000/health
   curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8000/api/v1/liquidaciones
   git check-ignore -v .env
@@ -272,7 +272,7 @@ reales en cualquier archivo del repositorio.
         Se generó un secreto aleatorio para JWT_SECRET y se copió la
         plantilla .env. El VALOR del secreto no se transcribe en esta
         bitacora por higiene de secretos.
-    - `docker compose up --build`
+    - `sudo docker compose up --build`
         Resultado: FALLA en la interpolación de variables, con los errores:
           required variable APP_ADMIN_PASS is missing a value: APP_ADMIN_PASS es obligatorio
           required variable APP_ADMIN_USER is missing a value: APP_ADMIN_USER es obligatorio
@@ -294,8 +294,8 @@ reales en cualquier archivo del repositorio.
         APP_ADMIN_PASS=<contraseña de al menos 12 caracteres>
     - Confirmar que .env sigue fuera del índice de Git:
         git check-ignore -v .env
-    - Levantar el stack y validar:
-        docker compose up --build
+    - Levantar el stack y validar (Docker se invoca con `sudo` en este equipo):
+        sudo docker compose up --build
         curl -s http://localhost:8000/health
         curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8000/api/v1/liquidaciones
         curl -s http://localhost:8080/health

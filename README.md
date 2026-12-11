@@ -78,13 +78,16 @@ Security Gates Shift-Left).
 - Docker Engine 24+ y Docker Compose v2.
 - `openssl` (para generar el secreto JWT).
 
+> Si tu usuario no pertenece al grupo `docker`, antepón `sudo` a los comandos
+> `docker` / `docker compose` (caso por defecto en este equipo).
+
 ## Puesta en marcha
 
 ```bash
 cp .env.example .env
 openssl rand -base64 48          # copiar el resultado en JWT_SECRET
 # Completar APP_ADMIN_USER y APP_ADMIN_PASS (mínimo 12 caracteres)
-docker compose up --build
+sudo docker compose up --build
 ```
 
 Verificar que `.env` permanezca fuera del índice de Git:
