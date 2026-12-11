@@ -5,3 +5,45 @@ __pycache__/
 *.log
 .aider*
 token_github.txt
+
+# --- Artefactos Python ---
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# --- Node / tooling de frontend (si se agrega build futuro) ---
+node_modules/
+
+# --- Material sensible (defensa en profundidad; el gate real es Gitleaks) ---
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.*
+*.tfvars
+*.tfstate
+*.tfstate.*
+.aws/
+credentials
+
+# --- Infraestructura como código (Terraform/CFN auxiliares) ---
+.terraform/
+crash.log
+
+# --- Reportes locales de security gates (no versionar resultados) ---
+gitleaks-report.json
+trivy-*.json
+trivy-*.sarif
+results.sarif
+
+# --- Editores / sistema operativo ---
+.DS_Store
+.idea/
+.vscode/
+*.swp
