@@ -172,7 +172,7 @@ Abrir el portal: <http://localhost:8080>.
 
 | Control NIST / Ley 21.663        | Implementación                                        |
 |----------------------------------|-------------------------------------------------------|
-| IA-5 Gestión de autenticadores   | Credenciales solo por entorno; mínimos de longitud; JWT HS256 con `iss/iat/nbf/exp/jti`. |
+| IA-5 Gestión de autenticadores   | Credenciales de desarrollo por defecto para "clonar y arrancar"; sobreescribibles por entorno; JWT HS256 con `iss/iat/nbf/exp/jti`. |
 | AC-3 / AC-6 Control de acceso    | `/api/v1/liquidaciones` exige Bearer; usuarios UID 10001; `cap_drop: ALL`. |
 | SC-8 / SC-13 Protección de info  | Comparación en tiempo constante (SHA-256 + `compare_digest`); TLS en ALB (Fase 2). |
 | SC-7 Control de frontera         | Nginx/ALB como único punto de entrada; proxy same-origin. |
