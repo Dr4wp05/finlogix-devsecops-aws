@@ -57,13 +57,16 @@ reales en cualquier archivo del repositorio.
       - backend/app/__init__.py
           Metadatos del paquete y version del servicio.
       - backend/app/config.py
-          Carga y validacion estricta de variables de entorno.
-          Falla de forma explicita al arrancar si falta un valor critico;
-          NO existen valores por defecto inseguros quemados.
+          Carga de variables de entorno con VALORES POR DEFECTO de DESARROLLO
+          (para "clonar y arrancar" sin crear .env). Todos los valores son
+          sobreescribibles via variables de entorno o archivo .env; en
+          produccion es OBLIGATORIO sobreescribirlos.
           Reglas implementadas:
-            * JWT_SECRET obligatorio, longitud minima 32 caracteres.
-            * APP_ADMIN_PASS obligatorio, longitud minima 12 caracteres.
-            * APP_ADMIN_USER obligatorio.
+            * JWT_SECRET con default de desarrollo (>=32 caracteres);
+              en produccion usar valor aleatorio (openssl rand -base64 48).
+            * APP_ADMIN_USER por defecto "admin".
+            * APP_ADMIN_PASS por defecto "1234" (minimo 4; en produccion
+              usar una clave robusta >=12).
             * JWT_EXPIRES_MINUTES acotado entre 1 y 1440.
             * CORS_ALLOW_ORIGINS rechaza el comodin "*".
       - backend/app/security.py
@@ -125,13 +128,15 @@ reales en cualquier archivo del repositorio.
 3.4 Soporte local
       - docker-compose.yml
           Servicios backend (8000:8000) y frontend (8080:8080).
-          Variables exigidas desde .env sin valores por defecto.
+          Variables con valores por defecto de desarrollo (sobreescribibles
+          via .env o variables de entorno) para permitir "clonar y arrancar".
           Endurecimiento: read_only, tmpfs /tmp, cap_drop: ALL,
           no-new-privileges y gating por healthcheck del backend.
       - .env.example
-          Plantilla con placeholders VACIOS para JWT_SECRET, APP_ADMIN_USER y
-          APP_ADMIN_PASS, mas JWT_EXPIRES_MINUTES y CORS_ALLOW_ORIGINS.
-          Incluye instruccion para generar el secreto con openssl.
+          Plantilla con valores de DESARROLLO por defecto para JWT_SECRET,
+          APP_ADMIN_USER y APP_ADMIN_PASS (sobreescribibles), mas
+          JWT_EXPIRES_MINUTES y CORS_ALLOW_ORIGINS. Incluye instruccion para
+          generar el secreto con openssl al sobreescribir.
       - README.md
           Contexto de negocio, arquitectura local y objetivo AWS, endpoints,
           comandos de prueba, tabla de controles NIST/Ley 21.663 y hoja de
@@ -154,8 +159,9 @@ reales en cualquier archivo del repositorio.
 
 4. MAPEO DE CONTROLES DE SEGURIDAD (FASE 1)
 --------------------------------------------------------------------------------
-  IA-5  Gestion de autenticadores      -> Credenciales solo por entorno;
-                                          minimos de longitud; JWT HS256.
+  IA-5  Gestion de autenticadores      -> Credenciales con default de
+                                          DESARROLLO (sobreescribibles por
+                                          entorno); JWT HS256.
   AC-3 / AC-6 Control de acceso /      -> /api/v1/liquidaciones exige JWT;
               minimo privilegio            usuario no-root; cap_drop ALL.
   SC-8 / SC-13 Proteccion de la        -> Comparacion en tiempo constante;
@@ -213,16 +219,18 @@ reales en cualquier archivo del repositorio.
 --------------------------------------------------------------------------------
   Fase 1 - Cierre:
     a) Confirmar/crear los archivos de backend/, frontend/, docker-compose.yml,
-       .env.example y README.md.
-    b) Copiar .env.example a .env y completar APP_ADMIN_USER, APP_ADMIN_PASS
-       (>=12 caracteres) y JWT_SECRET (>=32; `openssl rand -base64 48`).
-    c) Ejecutar `sudo docker compose up --build` y validar:
+       .env.example y README.md.  (COMPLETADO en Sesiones 2 y 3)
+    b) Para desarrollo local NO es necesario crear .env: `docker compose up
+       -d --build` usa valores por defecto. Para produccion copiar
+       .env.example a .env y sobreescribir JWT_SECRET
+       (`openssl rand -base64 48`), APP_ADMIN_USER y APP_ADMIN_PASS.
+    c) Ejecutar `docker compose up -d --build` y validar:
          - GET  http://localhost:8000/health                  -> 200
          - GET  http://localhost:8000/api/v1/liquidaciones    -> 401
-         - POST /api/v1/auth/login -> token JWT
+         - POST /api/v1/auth/login (admin / 1234)             -> token JWT
          - GET  /api/v1/liquidaciones con Bearer              -> 200
          - GET  http://localhost:8080/health                  -> 200 (proxy)
-    d) Verificar que .env permanezca fuera del indice de git.
+    d) Verificar que .env permanezca fuera del indice de git (solo si se crea).
 
   Fase 2 - Infraestructura AWS (infra/):
     - VPC 10.20.0.0/16 en us-east-1a y us-east-1b; subredes publicas (ALB) y
@@ -245,11 +253,16 @@ reales en cualquier archivo del repositorio.
 
 9. COMANDOS DE REFERENCIA
 --------------------------------------------------------------------------------
+  # Desarrollo local (sin .env):
+  docker compose up -d --build
+  docker compose down
+  curl -s http://localhost:8080/health
+  curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/api/v1/liquidaciones
+
+  # Produccion (sobreescribir credenciales):
   cp .env.example .env
   openssl rand -base64 48
-  sudo docker compose up --build
-  curl -s http://localhost:8000/health
-  curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8000/api/v1/liquidaciones
+  docker compose up -d --build
   git check-ignore -v .env
   git status --short | cat
 
@@ -288,17 +301,94 @@ reales en cualquier archivo del repositorio.
     - Entorno local (docker compose): PENDIENTE de completar .env y reintentar.
 
 10.4 Próximos pasos inmediatos
-    - Completar manualmente en .env:
-        JWT_SECRET=<pegar salida de: openssl rand -base64 48>  (>=32 caracteres)
-        APP_ADMIN_USER=<usuario administrador>
-        APP_ADMIN_PASS=<contraseña de al menos 12 caracteres>
-    - Confirmar que .env sigue fuera del índice de Git:
+    - RESUELTO en la Sesión 3 sin necesidad de crear .env manualmente: se
+      introdujeron valores por defecto de desarrollo (ver Sección 11). Para
+      sobreescribir en producción:
+        cp .env.example .env
+        openssl rand -base64 48
+        # ajustar JWT_SECRET, APP_ADMIN_USER y APP_ADMIN_PASS
+    - Confirmar que .env sigue fuera del índice de Git (solo si se crea):
         git check-ignore -v .env
-    - Levantar el stack y validar (Docker se invoca con `sudo` en este equipo):
-        sudo docker compose up --build
-        curl -s http://localhost:8000/health
-        curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8000/api/v1/liquidaciones
-        curl -s http://localhost:8080/health
+
+
+11. SESIÓN 3 (2026-12-13) – CORRECCIÓN "CLONAR Y ARRANCAR" SIN 502 NI .ENV
+--------------------------------------------------------------------------------
+11.1 Motivo
+    - En Sesión 2 el stack no levantó porque .env tenía placeholders vacíos y
+      docker-compose.yml exigía las variables (fail-fast). El usuario solicitó
+      que el proyecto funcione con `docker compose up -d --build` directo tras
+      clonar el repositorio, sin crear .env ni pasar variables a mano, y sin
+      errores 502 al resolver "backend:8000" desde Nginx.
+
+11.2 Cambios aplicados
+    - frontend/nginx.conf
+        * `resolver 127.0.0.11 valid=10s ipv6=off;` (antes valid=30s) para
+          refrescar la IP del backend si el contenedor se reinicia.
+        * `location = /health` ahora usa `proxy_pass http://$backend_upstream;`
+          (con variable + resolver), coherente con `location /api/`.
+        * Resultado: Nginx arranca aunque el backend tarde en estar listo y no
+          devuelve 502 por IP obsoleta.
+
+    - backend/app/config.py
+        * Introducidos valores por defecto SOLO para desarrollo:
+            DEV_JWT_SECRET = "dev-local-jwt-secret-change-in-aws-2026-123456"
+            DEV_ADMIN_USER = "admin"
+            DEV_ADMIN_PASS = "1234"
+        * `_read_required` reemplazado por `_read_value(name, default)`.
+        * `ADMIN_PASS_MIN_LENGTH` reducido de 12 a 4 para aceptar "1234".
+        * `JWT_SECRET_MIN_LENGTH` sigue en 32 (el default de desarrollo cumple).
+        * Todas las variables siguen siendo sobreescribibles vía entorno o .env.
+
+    - docker-compose.yml
+        * Sustituidos `${VAR:?VAR es obligatorio}` por `${VAR:-default_dev}`:
+            JWT_SECRET: "${JWT_SECRET:-dev-local-jwt-secret-change-in-aws-2026-123456}"
+            APP_ADMIN_USER: "${APP_ADMIN_USER:-admin}"
+            APP_ADMIN_PASS: "${APP_ADMIN_PASS:-1234}"
+
+    - .env.example
+        * Comentario de cabecera actualizado: las credenciales tienen valores
+          de DESARROLLO por defecto; en producción sobreescribir siempre.
+        * Valores de las 3 variables rellenados con los defaults de desarrollo.
+
+    - README.md
+        * Nueva sección "Clonar y arrancar (local)":
+            git clone <URL> finlogix-devsecops-aws
+            cd finlogix-devsecops-aws
+            docker compose up -d --build
+            curl -i http://localhost:8080/health          # 200 OK
+            # Abrir http://localhost:8080 y entrar con admin / 1234
+            docker compose down
+        * Nueva subsección "Sobreescribir configuración (opcional / producción)"
+          con cp .env.example .env, openssl rand -base64 48 y
+          git check-ignore -v .env.
+        * Ejemplo de login actualizado a admin / 1234.
+        * Fila IA-5 de la tabla de controles actualizada.
+
+11.3 Verificaciones ejecutadas
+    - `docker compose down && docker compose up -d --build`:
+        OK. Ambos contenedores construyen y arrancan; el backend queda
+        "Healthy" y el frontend arranca al cumplirse depends_on.
+    - `curl -i http://localhost:8080/health`:
+        HTTP/1.1 200 OK; cuerpo {"status":"ok","service":"logixpay-api"}.
+        Confirma que el proxy Nginx -> backend resuelve correctamente (sin 502).
+    - `curl -i http://localhost:8080/api/v1/liquidaciones`:
+        HTTP/1.1 401 Unauthorized {"detail":"Autenticación requerida"}.
+        Comportamiento esperado (endpoint protegido por Bearer).
+    - `git check-ignore -v .env`:
+        OK. .env sigue ignorado si se crea para producción.
+
+11.4 Commits y push
+    - 52fb404  "fix: permitir clonar y arrancar sin 502 ni .env manual"
+    - c5c05d1  (actualización README.md con sección "Clonar y arrancar")
+    - 28ad3ae  "docs: actualizar IA-5 sobre credenciales de desarrollo por defecto"
+    - `git push origin HEAD` -> 8a877ec..28ad3ae  HEAD -> main (origin/main)
+
+11.5 Estado actual (actualiza Sección 7)
+    - Artefactos de Fase 1: aplicados y publicados en origin/main.
+    - Stack local: levanta con `docker compose up -d --build` sin .env y sin 502.
+    - Valores de desarrollo por defecto; sobreescribibles por entorno/.env.
+    - Infraestructura AWS (infra/): PENDIENTE (Fase 2).
+    - Pipeline DevSecOps (.github/workflows/): PENDIENTE (Fase 3).
 
 
 ================================================================================
