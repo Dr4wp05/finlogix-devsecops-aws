@@ -76,21 +76,64 @@ Security Gates Shift-Left).
 ## Requisitos
 
 - Docker Engine 24+ y Docker Compose v2.
-- `openssl` (para generar el secreto JWT).
+- `git`.
 
 > Si tu usuario no pertenece al grupo `docker`, antepón `sudo` a los comandos
 > `docker` / `docker compose` (caso por defecto en este equipo).
 
-## Puesta en marcha
+## Clonar y arrancar (local)
+
+1. Clona el repositorio y entra en el directorio:
+
+   ```bash
+   git clone <URL_DEL_REPO> finlogix-devsecops-aws
+   cd finlogix-devsecops-aws
+   ```
+
+2. Levanta ambos servicios (backend + frontend):
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+   No es necesario crear un archivo `.env`: el repositorio incluye valores
+   por defecto **solo para desarrollo** (`JWT_SECRET`, `APP_ADMIN_USER=admin`,
+   `APP_ADMIN_PASS=1234`) que permiten arrancar directamente.
+
+3. Verifica que todo esté arriba:
+
+   ```bash
+   curl -i http://localhost:8080/health
+   ```
+
+   Debes recibir `HTTP/1.1 200 OK` con `{"status":"ok","service":"logixpay-api"}`.
+
+4. Abre el portal en el navegador y entra con las credenciales de desarrollo:
+
+   - URL: <http://localhost:8080>
+   - Usuario: `admin`
+   - Contraseña: `1234`
+
+5. Para detener el entorno:
+
+   ```bash
+   docker compose down
+   ```
+
+### Sobreescribir configuración (opcional / producción)
+
+Todos los valores por defecto son **sobreescribibles** mediante variables de
+entorno o un archivo `.env` en la raíz del repositorio:
 
 ```bash
 cp .env.example .env
-openssl rand -base64 48          # copiar el resultado en JWT_SECRET
-# Completar APP_ADMIN_USER y APP_ADMIN_PASS (mínimo 12 caracteres)
-sudo docker compose up --build
+openssl rand -base64 48          # usar el resultado como JWT_SECRET en .env
+# Ajustar APP_ADMIN_USER y APP_ADMIN_PASS con credenciales robustas
+sudo docker compose up -d --build
 ```
 
-Verificar que `.env` permanezca fuera del índice de Git:
+En producción es **obligatorio** sobreescribir `JWT_SECRET`, `APP_ADMIN_USER`
+y `APP_ADMIN_PASS`. Verificar que `.env` permanezca fuera del índice de Git:
 
 ```bash
 git check-ignore -v .env
@@ -114,7 +157,7 @@ curl -s -o /dev/null -w "%{http_code}\n" \
 
 TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"ADMIN","password":"TU_PASSWORD"}' | \
+  -d '{"username":"admin","password":"1234"}' | \
   python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
 
 curl -s http://localhost:8000/api/v1/liquidaciones \
