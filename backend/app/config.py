@@ -1,7 +1,8 @@
-"""Configuración estricta cargada desde variables de entorno.
+"""Configuración cargada desde variables de entorno.
 
-Regla de oro: no existen valores por defecto inseguros. Si falta una variable
-crítica el proceso falla de forma explícita al arrancar (fail-fast).
+Incluye valores por defecto de DESARROLLO para permitir "clonar y arrancar"
+en local sin crear `.env`. Todas las variables pueden sobreescribirse mediante
+variables de entorno o un archivo `.env`; en producción es OBLIGATORIO hacerlo.
 """
 from __future__ import annotations
 
@@ -11,9 +12,17 @@ from functools import lru_cache
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 JWT_SECRET_MIN_LENGTH = 32
-ADMIN_PASS_MIN_LENGTH = 12
+# Mínimo reducido para permitir la credencial de desarrollo "1234".
+# En producción sobreescribir APP_ADMIN_PASS con una clave robusta.
+ADMIN_PASS_MIN_LENGTH = 4
 JWT_EXPIRES_MIN_MINUTES = 1
 JWT_EXPIRES_MAX_MINUTES = 1440
+
+# Valores por defecto SOLO para desarrollo local ("clonar y arrancar").
+# Sobreescribibles mediante variables de entorno o archivo .env.
+DEV_JWT_SECRET = "dev-local-jwt-secret-change-in-aws-2026-123456"
+DEV_ADMIN_USER = "admin"
+DEV_ADMIN_PASS = "1234"
 
 
 class SettingsError(RuntimeError):
@@ -43,13 +52,10 @@ class Settings(BaseModel):
         return origins
 
 
-def _read_required(name: str) -> str:
+def _read_value(name: str, default: str) -> str:
+    """Lee una variable de entorno; usa `default` si no está definida."""
     value = os.environ.get(name, "").strip()
-    if not value:
-        raise SettingsError(
-            f"Variable de entorno obligatoria ausente o vacía: {name}"
-        )
-    return value
+    return value or default
 
 
 def _read_int(name: str, default: int) -> int:
@@ -74,9 +80,9 @@ def get_settings() -> Settings:
     """Carga única (cacheada) de la configuración del servicio."""
     try:
         return Settings(
-            jwt_secret=_read_required("JWT_SECRET"),
-            admin_user=_read_required("APP_ADMIN_USER"),
-            admin_pass=_read_required("APP_ADMIN_PASS"),
+            jwt_secret=_read_value("JWT_SECRET", DEV_JWT_SECRET),
+            admin_user=_read_value("APP_ADMIN_USER", DEV_ADMIN_USER),
+            admin_pass=_read_value("APP_ADMIN_PASS", DEV_ADMIN_PASS),
             jwt_expires_minutes=_read_int("JWT_EXPIRES_MINUTES", 60),
             cors_allow_origins=_read_origins("CORS_ALLOW_ORIGINS"),
         )
